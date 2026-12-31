@@ -248,42 +248,48 @@ export function resolveQuoteLine(line: QuoteLine, product: Product | undefined) 
   };
 }
 
-export function validateQuoteLines(lines: readonly QuoteLine[], products: readonly Product[]): string[] {
-  const errors: string[] = [];
+export function quoteLineIssues(lines: readonly QuoteLine[], products: readonly Product[]) {
+  const issues: { lineId: string; message: string }[] = [];
   const byId = new Map(products.map((product) => [product.id, product]));
-  const totals = new Map<string, number>();
+  const totals = new Map<string, { amount: number; lastLineId: string }>();
   for (const line of lines) {
+    const addIssue = (message: string) => issues.push({ lineId: line.id, message: `${line.name}: ${message}` });
     const product = byId.get(line.productId);
     if (resolveQuoteLine(line, product).unavailable || !product) {
-      errors.push(`${line.name}: produto ou recheio indisponível.`);
+      addIssue('produto ou recheio indisponível.');
       continue;
     }
     const validAmount = validQuoteAmount(line.mode, line.amount);
-    if (line.amount === 0) errors.push(`${line.name}: defina a quantidade.`);
+    if (line.amount === 0) addIssue('defina a quantidade.');
     if (line.mode === 'cake') {
       if (line.amount !== 0 && !validAmount) {
-        errors.push(`${line.name}: escolha entre 1,5 e 5 kg por bolo, em passos de 100 g.`);
+        addIssue('escolha entre 1,5 e 5 kg por bolo, em passos de 100 g.');
       }
       const minimum = Math.min(2, product.fillings.length);
       if (line.fillings.length < minimum || line.fillings.length > 3) {
-        errors.push(`${line.name}: escolha de ${minimum} a 3 recheios disponíveis.`);
+        addIssue(`escolha de ${minimum} a 3 recheios disponíveis.`);
       }
     } else if (line.mode === 'pieces') {
-      if (line.amount !== 0 && !validAmount) errors.push(`${line.name}: ${quoteAmountError(line.mode)}`);
-      totals.set(line.productId, (totals.get(line.productId) ?? 0) + line.amount);
+      if (line.amount !== 0 && !validAmount) addIssue(quoteAmountError(line.mode));
+      totals.set(line.productId, { amount: (totals.get(line.productId)?.amount ?? 0) + line.amount, lastLineId: line.id });
     } else if (line.amount !== 0 && !validAmount) {
-      errors.push(`${line.name}: escolha uma quantidade inteira.`);
+      addIssue('escolha uma quantidade inteira.');
     }
-    if (line.mode !== 'cake' && line.fillings.length > 1) errors.push(`${line.name}: escolha um recheio por item.`);
-    if (new Set(line.fillings).size !== line.fillings.length) errors.push(`${line.name}: recheios repetidos.`);
+    if (line.mode !== 'cake' && line.fillings.length > 1) addIssue('escolha um recheio por item.');
+    if (new Set(line.fillings).size !== line.fillings.length) addIssue('recheios repetidos.');
   }
-  for (const [id, total] of totals) {
+  for (const [id, { amount, lastLineId }] of totals) {
     const product = byId.get(id)!;
-    if (total < productMinimum(product)) {
-      errors.push(`${product.name}: mínimo de ${productMinimum(product)} unidades, somando os recheios.`);
+    const minimum = productMinimum(product);
+    if (amount < minimum) {
+      issues.push({ lineId: lastLineId, message: `${product.name}: mínimo de ${minimum} unidades, somando os recheios.` });
     }
   }
-  return [...new Set(errors)];
+  return issues;
+}
+
+export function validateQuoteLines(lines: readonly QuoteLine[], products: readonly Product[]): string[] {
+  return [...new Set(quoteLineIssues(lines, products).map(({ message }) => message))];
 }
 
 /** Context rows: both, one/unknown, neither. Values are sweets and savory pieces per guest. */
