@@ -14,7 +14,7 @@ import { EventTimePicker } from '../components/EventTimePicker';
 import {
   CAKE_MAX_GRAMS, CAKE_MIN_GRAMS, CAKE_STEP_GRAMS, MAX_EVENT_LOCATION_LENGTH, MAX_QUOTE_UNITS, PIECE_STEP, distributeCakes,
   distributePieces, editQuoteFillings, emptyQuote, fillingPrice, formatEventDate, lineSubtotal, quantityLabel, quoteMode, quoteShareUrl,
-  parseQuoteAmount, quoteAmountError, quoteAmountInput, remainingPieceMinimum, resolveQuoteLine, suggestedQuantities, validQuoteAmount, validateQuoteEvent, validateQuoteLines,
+  parseQuoteAmount, quoteAmountError, quoteAmountInput, quoteLineIssues, remainingPieceMinimum, resolveQuoteLine, suggestedQuantities, validQuoteAmount, validateQuoteEvent, validateQuoteLines,
   type Appetite, type QuoteEvent, type QuoteLine,
 } from '../data/quote';
 import { CATEGORIES, type Category } from '../data/categories';
@@ -58,10 +58,10 @@ export default function QuoteScreen({ publicMode = false }: { publicMode?: boole
   })).filter(({ items }) => items.length > 0);
   const currentLines = resolved.filter((result) => !result.unavailable).map((result) => result.line);
   const hasChanges = resolved.some((result) => result.changed);
-  const errors = loading ? [] : validateQuoteLines(draft.lines, products);
+  const issues = loading ? [] : quoteLineIssues(draft.lines, products);
   const eventErrors = validateQuoteEvent(draft.event);
   const hasEventErrors = Object.keys(eventErrors).length > 0;
-  const canShare = draft.lines.length > 0 && !errors.length && !hasEventErrors && !hasChanges && !sharing;
+  const canShare = draft.lines.length > 0 && !issues.length && !hasEventErrors && !hasChanges && !sharing;
   const total = currentLines.reduce((sum, line) => sum + lineSubtotal(line), 0);
   const approximate = currentLines.some((line) => line.mode === 'whole-weight' && line.amount > 0);
   const pendingQuantity = draft.lines.some((line) => line.amount === 0);
@@ -274,12 +274,12 @@ export default function QuoteScreen({ publicMode = false }: { publicMode?: boole
                   <Text accessibilityRole="header" style={styles.quoteGroupLabel}>{label}</Text>
                   {items.map(({ line, original, product, changed, unavailable }) => <QuoteLineEditor key={line.id}
                     line={line} original={original} changed={changed} unavailable={unavailable} product={product}
+                    warnings={issues.filter((issue) => issue.lineId === line.id).map((issue) => issue.message)}
                     pieceMinimum={line.mode === 'pieces' && product ? remainingPieceMinimum(product, draft.lines, line.id) : PIECE_STEP}
                     onAmountChange={(amount) => updateLineAmount(line.id, amount)}
                     onFillingsChange={(fillings) => !!product && updateLineFillings(line, product, fillings)}
                     onRemove={() => removeLine(line.id)} />)}
                 </View>)}
-                {errors.map((error) => <Text key={error} accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>)}
               </View>
             </View>
           </View>
@@ -407,8 +407,9 @@ function AppetiteSlider({ value, onChange }: { value: Appetite; onChange: (value
   </View>;
 }
 
-function QuoteLineEditor({ line, original, product, changed, unavailable, pieceMinimum, onAmountChange, onFillingsChange, onRemove }: {
+function QuoteLineEditor({ line, original, product, changed, unavailable, warnings, pieceMinimum, onAmountChange, onFillingsChange, onRemove }: {
   line: QuoteLine; original: QuoteLine; product?: Product; changed: boolean; unavailable: boolean;
+  warnings: string[];
   pieceMinimum: number; onAmountChange: (amount: number) => void;
   onFillingsChange: (fillings: string[]) => boolean; onRemove: () => void;
 }) {
@@ -455,9 +456,6 @@ function QuoteLineEditor({ line, original, product, changed, unavailable, pieceM
       <View style={styles.headingCopy}>
         <Text style={styles.lineTitle}>{line.name}</Text>
         {line.fillings.length > 0 && <Text style={styles.muted}>{line.fillings.join(' · ')}</Text>}
-        {unavailable && <Text style={styles.error}>{modeChanged
-          ? 'O modo de venda mudou. Remova e adicione o produto novamente.'
-          : 'Produto ou recheio indisponível.'}</Text>}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Remover ${line.name}`} onPress={onRemove} style={styles.iconButton}>
         <Ionicons name="trash-outline" size={20} color={colors.dangerText} style={styles.icon} />
@@ -494,6 +492,11 @@ function QuoteLineEditor({ line, original, product, changed, unavailable, pieceM
       }} style={styles.clear}>
       <Text style={styles.secondaryText}>Alterar recheios</Text>
     </Pressable>}
+    {unavailable ? <Text accessibilityLiveRegion="polite" style={styles.error}>{modeChanged
+      ? 'O modo de venda mudou. Remova e adicione o produto novamente.'
+      : 'Produto ou recheio indisponível.'}</Text> : warnings.map((warning) => (
+      <Text key={warning} accessibilityLiveRegion="polite" style={styles.error}>{warning}</Text>
+    ))}
     {!modeChanged && fillingDraft && product && <DismissibleModal onClose={() => setFillingDraft(null)}>
         <View style={[styles.confirmCard, styles.fillingDialog]} accessibilityViewIsModal>
           <Text style={styles.sectionTitle}>Alterar recheios</Text>

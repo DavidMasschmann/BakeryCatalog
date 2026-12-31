@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   addQuoteSelection, distributeCakes, distributePieces, editQuoteFillings, emptyQuote, eventDateParts, fillingPrice, formatEventDate, formatEventTime, lineSubtotal, makeQuoteLine,
   parseQuoteAmount, quantityLabel, quoteAmountInput,
-  quoteMessage, quoteShareUrl, remainingPieceMinimum, resolveQuoteLine, splitCakeWeight, suggestedQuantities, validateQuoteEvent, validateQuoteLines,
+  quoteLineIssues, quoteMessage, quoteShareUrl, remainingPieceMinimum, resolveQuoteLine, splitCakeWeight, suggestedQuantities, validateQuoteEvent, validateQuoteLines,
 } from './quote';
 import { applyProductEdit, createProduct } from './catalog';
 import { normalizeDocument, parseDocument, type Product } from './types';
@@ -164,6 +164,18 @@ describe('quote pricing', () => {
     expect(validateQuoteLines([chicken, sausage], [pizza])).toEqual([]);
     expect(validateQuoteLines([chicken, { ...sausage, amount: 20 }], [pizza])).not.toEqual([]);
     expect(validateQuoteLines([{ ...chicken, amount: 51 }], [pizza])).not.toEqual([]);
+  });
+
+  it('attaches each warning to its line and reports a combined minimum once per product', () => {
+    const pending = makeQuoteLine(pizza, ['Frango'], 0)!;
+    const calabresa = makeQuoteLine(pizza, ['Calabresa'], 25)!;
+    const otherPizza = { ...pizza, id: 'other-pizza' };
+    const valid = makeQuoteLine(otherPizza, ['Frango'], 50)!;
+
+    expect(quoteLineIssues([pending, calabresa, valid], [pizza, otherPizza])).toEqual([
+      { lineId: pending.id, message: 'Mini Pizza: defina a quantidade.' },
+      { lineId: calabresa.id, message: 'Mini Pizza: mínimo de 50 unidades, somando os recheios.' },
+    ]);
   });
 
   it('resolves changed prices and unavailable flavors without making them free', () => {
