@@ -69,7 +69,8 @@ export default function CatalogScreen({ publicMode = false }: { publicMode?: boo
   const [reorderError, setReorderError] = useState<string | null>(null);
   const [driveNoticeDismissed, setDriveNoticeDismissed] = useState(false);
   const ordering = isAdmin && reordering && products.length > 1;
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const usePriceColumn = width / fontScale >= 768;
 
   const visible = useMemo(() => {
     if (ordering) return products;
@@ -302,7 +303,7 @@ export default function CatalogScreen({ publicMode = false }: { publicMode?: boo
           key="list"
           data={visible}
           keyExtractor={(product) => product.id}
-          style={styles.listFill}
+          style={[styles.listFill, styles.listBackdrop]}
           contentContainerStyle={[styles.list, visible.length === 0 && styles.emptyList]}
           ListEmptyComponent={
             <Text style={styles.empty}>
@@ -323,23 +324,23 @@ export default function CatalogScreen({ publicMode = false }: { publicMode?: boo
                 ]}
                 onPress={() => openProduct(item.id)}
               >
-                {photo && (
-                  <View style={styles.cardMedia}>
-                    <ProductPhoto photo={photo} style={styles.cardPhoto} />
+                {photo && <ProductPhoto photo={photo} style={[styles.cardPhoto, width < 360 && styles.cardPhotoCompact]} />}
+                <View style={[styles.cardBody, usePriceColumn && styles.cardBodyWide]}>
+                  <View style={styles.cardDetails}>
+                    <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
+                    {item.fillings.length > 0 && <Text style={styles.cardFillings} numberOfLines={1}>
+                      {item.fillings.map((filling) => filling.name).join(', ')}
+                    </Text>}
+                    {!!item.description && <Text style={styles.cardDescription} numberOfLines={1}>{item.description}</Text>}
                   </View>
-                )}
-                <View style={styles.cardBody}>
-                  <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
-                  {item.fillings.length > 0 && <Text style={styles.cardFillings} numberOfLines={1}>
-                    {item.fillings.map((filling) => filling.name).join(', ')}
-                  </Text>}
-                  {!!item.description && <Text style={styles.cardDescription} numberOfLines={1}>{item.description}</Text>}
-                  <Text style={styles.cardAmount}>
+                  <Text style={[styles.cardAmount, usePriceColumn && styles.cardAmountWide]}>
                     {price.from && <Text style={styles.cardPriceDetail}>A partir de{' '}</Text>}
                     {price.amount}{price.unit && <Text style={styles.cardPriceDetail}> / {price.unit}</Text>}
                   </Text>
                 </View>
-                {iconsReady && <Ionicons name="chevron-forward" size={16} color={colors.primaryText} style={styles.cardChevron} />}
+                <View style={styles.cardArrow} aria-hidden>
+                  {iconsReady && <Ionicons name="chevron-forward" size={16} color={colors.primaryText} style={styles.cardChevron} />}
+                </View>
               </Pressable>
             );
           }}
@@ -467,6 +468,11 @@ const useStyles = (colors: ThemeColors) =>
         viewToggleFallback: { color: colors.primaryText, fontSize: 12, fontWeight: '600' },
         loader: { marginTop: 24 },
         listFill: { flex: 1 },
+        listBackdrop: {
+          ...(Platform.OS === 'web' ? {
+            backgroundImage: `radial-gradient(ellipse 480px 320px at 65% 12%, ${colors.glassWash}, transparent)`,
+          } : null),
+        },
         list: { paddingHorizontal: SCREEN_PADDING, paddingTop: 8, paddingBottom: 96, gap: 8 },
         // FlashList masonry assigns one column per item and packs each column
         // independently, so cards of different heights leave no row gaps.
@@ -484,24 +490,36 @@ const useStyles = (colors: ThemeColors) =>
           maxWidth: 760,
           alignSelf: 'center',
           alignItems: 'center',
-          borderRadius: 12,
+          borderRadius: 20,
           borderWidth: 1,
           borderColor: colors.border,
-          backgroundColor: colors.surface,
-          paddingRight: 12,
-          overflow: 'hidden',
+          backgroundColor: Platform.OS === 'web' ? colors.glassSurface : colors.surface,
+          padding: 12,
+          gap: 12,
+          minHeight: 76,
+          ...(Platform.OS === 'web' ? {
+            backdropFilter: 'blur(12px)',
+            boxShadow: `inset 0 1px 0 ${colors.glassHighlight}`,
+          } : null),
         },
         cardActive: { backgroundColor: colors.surfaceAlt },
         cardFocused: { borderColor: colors.primaryText },
-        cardMedia: { width: 88, minHeight: 80, alignSelf: 'stretch', flexShrink: 0 },
-        cardPhoto: { ...StyleSheet.absoluteFill, width: '100%', height: '100%', borderRadius: 0 },
-        cardBody: { flex: 1, minWidth: 0, padding: 12 },
+        cardPhoto: { width: 72, height: 72, borderRadius: 12, flexShrink: 0 },
+        cardPhotoCompact: { width: 56, height: 56 },
+        cardBody: { flex: 1, minWidth: 0, gap: 4 },
+        cardBodyWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+        cardDetails: { flexShrink: 1, minWidth: 0 },
         cardName: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: colors.text },
         cardFillings: { fontSize: 13, lineHeight: 20, color: colors.text },
         cardDescription: { fontSize: 13, lineHeight: 20, color: colors.textMuted },
         cardPriceDetail: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
-        cardAmount: { color: colors.primaryText, fontSize: 16, fontWeight: '700', lineHeight: 24, marginTop: 4, fontVariant: ['tabular-nums'] },
-        cardChevron: { lineHeight: 16, flexShrink: 0 },
+        cardAmount: { color: colors.primaryText, fontSize: 16, fontWeight: '700', lineHeight: 24, fontVariant: ['tabular-nums'] },
+        cardAmountWide: { flexShrink: 0, textAlign: 'right' },
+        cardArrow: {
+          width: 32, height: 32, flexShrink: 0, borderRadius: 16,
+          alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt,
+        },
+        cardChevron: { lineHeight: 16 },
         name: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: '600', color: colors.text },
         price: { fontSize: 15, fontWeight: '600', color: colors.primaryText },
         gridCard: {
