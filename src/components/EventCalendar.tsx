@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DismissibleModal } from './DismissibleModal';
 import { eventDateParts } from '../data/quote';
 import { useTheme } from '../theme/ThemeContext';
+import { glassPanel } from '../theme/glass';
 import type { ThemeColors } from '../theme/tokens';
 
 const months = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -106,7 +107,7 @@ export function EventCalendar({ value, onSelect, onClose }: {
 }
 
 const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
-  card: { width: '100%', maxWidth: 400, backgroundColor: colors.surface, borderRadius: 12, padding: 16, gap: 8 },
+  card: { ...glassPanel(colors), width: '100%', maxWidth: 400, padding: 16, gap: 8 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   title: { fontSize: 18, fontWeight: '700', color: colors.text },
   monthButton: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },

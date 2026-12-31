@@ -10,6 +10,7 @@ import { useAuth } from '../state/AuthContext';
 import { useCatalog } from '../state/CatalogContext';
 import { useRole, type UserRole } from '../state/RoleContext';
 import { useTheme } from '../theme/ThemeContext';
+import { glassCanvas, glassPanel } from '../theme/glass';
 import type { ThemeColors, ThemeMode } from '../theme/tokens';
 
 const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
@@ -327,13 +328,10 @@ const useStyles = (colors: ThemeColors) =>
   useMemo(
     () =>
       StyleSheet.create({
-        screen: { flex: 1, backgroundColor: colors.background },
+        screen: { flex: 1, ...glassCanvas(colors) },
         content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 16, gap: 12 },
         card: {
-          backgroundColor: colors.surface,
-          borderRadius: 12,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          ...glassPanel(colors),
           padding: 16,
           gap: 12,
         },

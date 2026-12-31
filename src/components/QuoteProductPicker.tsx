@@ -8,6 +8,7 @@ import { addQuoteSelection, makeQuoteLine, matchingQuoteLine, quoteMode, lineSub
 import type { Product } from '../data/types';
 import { useQuote } from '../state/QuoteContext';
 import { useTheme } from '../theme/ThemeContext';
+import { glassPanel } from '../theme/glass';
 import type { ThemeColors } from '../theme/tokens';
 
 export function QuoteProductPicker({ product }: { product: Product }) {
@@ -132,7 +133,7 @@ export function QuoteProductPicker({ product }: { product: Product }) {
 }
 
 const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
-  panel: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 12, gap: 12 },
+  panel: { ...glassPanel(colors), padding: 12, gap: 12 },
   title: { color: colors.primaryText, fontSize: 18, fontWeight: '700' },
   hint: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   status: { color: colors.primaryText, fontWeight: '700', fontSize: 14 },

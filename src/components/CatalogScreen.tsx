@@ -28,6 +28,7 @@ import { useRole } from '../state/RoleContext';
 import { usePublicCatalog } from '../state/usePublicCatalog';
 import { useViewPreference } from '../state/useViewPreference';
 import { useTheme } from '../theme/ThemeContext';
+import { glassCanvas, glassPanel } from '../theme/glass';
 import type { ThemeColors } from '../theme/tokens';
 
 const GRID_CELL_PADDING = 8;
@@ -303,7 +304,7 @@ export default function CatalogScreen({ publicMode = false }: { publicMode?: boo
           key="list"
           data={visible}
           keyExtractor={(product) => product.id}
-          style={[styles.listFill, styles.listBackdrop]}
+          style={styles.listFill}
           contentContainerStyle={[styles.list, visible.length === 0 && styles.emptyList]}
           ListEmptyComponent={
             <Text style={styles.empty}>
@@ -371,7 +372,7 @@ const useStyles = (colors: ThemeColors) =>
   useMemo(
     () =>
       StyleSheet.create({
-        screen: { flex: 1, backgroundColor: colors.background },
+        screen: { flex: 1, ...glassCanvas(colors) },
         browsing: { flex: 1 },
         noticeHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
         noticeTitle: { flex: 1 },
@@ -468,11 +469,6 @@ const useStyles = (colors: ThemeColors) =>
         viewToggleFallback: { color: colors.primaryText, fontSize: 12, fontWeight: '600' },
         loader: { marginTop: 24 },
         listFill: { flex: 1 },
-        listBackdrop: {
-          ...(Platform.OS === 'web' ? {
-            backgroundImage: `radial-gradient(ellipse 480px 320px at 65% 12%, ${colors.glassWash}, transparent)`,
-          } : null),
-        },
         list: { paddingHorizontal: SCREEN_PADDING, paddingTop: 8, paddingBottom: 96, gap: 8 },
         // FlashList masonry assigns one column per item and packs each column
         // independently, so cards of different heights leave no row gaps.
@@ -490,17 +486,10 @@ const useStyles = (colors: ThemeColors) =>
           maxWidth: 760,
           alignSelf: 'center',
           alignItems: 'center',
-          borderRadius: 20,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: Platform.OS === 'web' ? colors.glassSurface : colors.surface,
+          ...glassPanel(colors),
           padding: 12,
           gap: 12,
           minHeight: 76,
-          ...(Platform.OS === 'web' ? {
-            backdropFilter: 'blur(12px)',
-            boxShadow: `inset 0 1px 0 ${colors.glassHighlight}`,
-          } : null),
         },
         cardActive: { backgroundColor: colors.surfaceAlt },
         cardFocused: { borderColor: colors.primaryText },
@@ -523,10 +512,7 @@ const useStyles = (colors: ThemeColors) =>
         name: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: '600', color: colors.text },
         price: { fontSize: 15, fontWeight: '600', color: colors.primaryText },
         gridCard: {
-          borderRadius: 12,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
+          ...glassPanel(colors),
           overflow: 'hidden',
         },
         gridPhoto: { width: '100%', aspectRatio: 1, borderRadius: 0 },

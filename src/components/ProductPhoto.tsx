@@ -52,7 +52,7 @@ export function ProductPhoto({ photo, style, resizeMode = 'cover' }: Props) {
     return <Image source={{ uri: src }} resizeMode={resizeMode} style={[styles.photo, style]} />;
   }
 
-  const label = !photo ? 'Sem foto' : failed === photo.fileId ? 'Indisponível' : '...';
+  const label = !photo ? 'Sem foto' : !accessToken || failed === photo.fileId ? 'Indisponível' : '...';
 
   return (
     <View style={[styles.photo, styles.placeholder, { backgroundColor: colors.surfaceAlt }, style]}>

@@ -7,6 +7,7 @@ import { lineSubtotal, resolveQuoteLine } from '../data/quote';
 import type { Product } from '../data/types';
 import { useQuote } from '../state/QuoteContext';
 import { useTheme } from '../theme/ThemeContext';
+import { glassSurface } from '../theme/glass';
 import type { ThemeColors } from '../theme/tokens';
 import { navigateWithQuoteTransition, QUOTE_DESKTOP_WIDTH } from '../navigation/quoteTransition';
 
@@ -51,7 +52,7 @@ export function QuoteBar({ products, publicMode }: { products: readonly Product[
 }
 
 const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
-  bar: { paddingHorizontal: 8, paddingVertical: 4, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border },
+  bar: { paddingHorizontal: 8, paddingVertical: 4, ...glassSurface(colors), borderTopWidth: 1, borderColor: colors.border },
   button: { width: '100%', maxWidth: 1120, alignSelf: 'center', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 4, minHeight: 48,
     backgroundColor: colors.primaryFill, flexDirection: 'row', alignItems: 'center', gap: 8 },
   titleRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },

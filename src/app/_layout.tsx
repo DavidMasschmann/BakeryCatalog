@@ -9,13 +9,14 @@ import { useMemo } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useFonts } from 'expo-font';
-import { ActivityIndicator, Platform, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { HeaderHomeButton } from '../components/HeaderHomeButton';
 import { AuthProvider } from '../state/AuthContext';
 import { CatalogProvider } from '../state/CatalogContext';
 import { RoleProvider } from '../state/RoleContext';
 import { QuoteProvider } from '../state/QuoteContext';
 import { ThemeProvider, useTheme } from '../theme/ThemeContext';
+import { glassSurface } from '../theme/glass';
 import { QUOTE_DESKTOP_WIDTH } from '../navigation/quoteTransition';
 
 function ThemedStack() {
@@ -56,6 +57,10 @@ function ThemedStack() {
       <Stack
         screenOptions={({ route }) => ({
           headerStyle: { backgroundColor: colors.surface },
+          headerShadowVisible: false,
+          headerBackground: () => <View style={[StyleSheet.absoluteFill, {
+            ...glassSurface(colors), borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth,
+          }]} />,
           headerTintColor: colors.text,
           headerTitleStyle: { color: colors.text },
           contentStyle: { backgroundColor: colors.background },

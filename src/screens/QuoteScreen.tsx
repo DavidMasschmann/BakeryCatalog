@@ -23,6 +23,7 @@ import { useCatalog } from '../state/CatalogContext';
 import { usePublicCatalog } from '../state/usePublicCatalog';
 import { useQuote } from '../state/QuoteContext';
 import { useTheme } from '../theme/ThemeContext';
+import { glassCanvas, glassPanel, glassSurface } from '../theme/glass';
 import type { ThemeColors } from '../theme/tokens';
 
 const appetiteLabels = ['Pouco', 'Moderado', 'Normal', 'Bastante', 'Muito'];
@@ -561,7 +562,7 @@ function QuantityInput({ line, minimum, onChange, error, onError }: {
 }
 
 const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, ...glassCanvas(colors) },
   scroll: { padding: 16, paddingBottom: 32 },
   content: { width: '100%', maxWidth: 1120, alignSelf: 'center', gap: 16 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
@@ -578,7 +579,7 @@ const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
   columnsWide: { flexDirection: 'row', alignItems: 'flex-start' },
   column: { flexShrink: 0, minWidth: 0, gap: 16 },
   columnWide: { flex: 1 },
-  panel: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 16, gap: 12 },
+  panel: { ...glassPanel(colors), padding: 16, gap: 12 },
   field: { gap: 8 },
   input: { color: colors.text, backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: 8, minHeight: 44, padding: 12, fontSize: 16 },
   inputError: { borderColor: colors.dangerText },
@@ -623,7 +624,7 @@ const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
   smallButton: { backgroundColor: colors.surface, padding: 8, borderRadius: 8, minHeight: 44, justifyContent: 'center' },
   danger: { borderRadius: 8, padding: 12, minHeight: 44, justifyContent: 'center', backgroundColor: colors.destructiveFill },
   dangerText: { color: colors.onDestructive, fontWeight: '700' },
-  confirmCard: { width: '100%', maxWidth: 400, gap: 12, padding: 16, borderRadius: 12, backgroundColor: colors.surface },
+  confirmCard: { ...glassPanel(colors), width: '100%', maxWidth: 400, gap: 12, padding: 16 },
   confirmActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   fillingDialog: { maxWidth: 480, maxHeight: '90%' },
   fillingList: { flexGrow: 0, flexShrink: 1 },
@@ -634,7 +635,7 @@ const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
   clear: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   clearQuote: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   clearQuoteText: { color: colors.dangerText, fontSize: 14, fontWeight: '600' },
-  footer: { backgroundColor: colors.surface, borderColor: colors.border, borderTopWidth: 1, paddingVertical: 4, paddingHorizontal: 12 },
+  footer: { ...glassSurface(colors), borderColor: colors.border, borderTopWidth: 1, paddingVertical: 4, paddingHorizontal: 12 },
   footerInner: { width: '100%', maxWidth: 1120, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8 },
   footerCopy: { flex: 1, minWidth: 0 },
   footerButton: { paddingHorizontal: 8, paddingVertical: 4, flexShrink: 1 },

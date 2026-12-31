@@ -4,6 +4,7 @@ import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, T
 import { DismissibleModal } from './DismissibleModal';
 import { eventTimeParts } from '../data/quote';
 import { useTheme } from '../theme/ThemeContext';
+import { glassPanel } from '../theme/glass';
 import type { ThemeColors } from '../theme/tokens';
 
 const timeFields = [
@@ -323,7 +324,7 @@ export function EventTimePicker({ value, onSelect, onClose }: {
 }
 
 const useStyles = (colors: ThemeColors) => useMemo(() => StyleSheet.create({
-  card: { width: '100%', maxWidth: 432, backgroundColor: colors.surface, borderRadius: 12, padding: 16, gap: 16 },
+  card: { ...glassPanel(colors), width: '100%', maxWidth: 432, padding: 16, gap: 16 },
   title: { color: colors.text, fontSize: 18, fontWeight: '700' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   clearTime: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },

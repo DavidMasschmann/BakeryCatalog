@@ -30,6 +30,7 @@ import { QuoteProductPicker } from '../../components/QuoteProductPicker';
 import { DismissibleModal } from '../../components/DismissibleModal';
 import { useRole } from '../../state/RoleContext';
 import { useTheme } from '../../theme/ThemeContext';
+import { glassCanvas, glassPanel, glassSurface } from '../../theme/glass';
 import type { ThemeColors } from '../../theme/tokens';
 
 type PhotoDraft = GalleryPhoto & {
@@ -820,10 +821,10 @@ const useStyles = (colors: ThemeColors) =>
   useMemo(
     () =>
       StyleSheet.create({
-        screen: { flex: 1, backgroundColor: colors.background },
+        screen: { flex: 1, ...glassCanvas(colors) },
         formScroll: { flex: 1 },
         editorActions: {
-          backgroundColor: colors.surface,
+          ...glassSurface(colors),
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.border,
           paddingHorizontal: 16,
@@ -923,8 +924,7 @@ const useStyles = (colors: ThemeColors) =>
           maxWidth: 400,
           padding: 16,
           gap: 12,
-          borderRadius: 12,
-          backgroundColor: colors.surface,
+          ...glassPanel(colors),
         },
         confirmTitle: { color: colors.text, fontSize: 17, fontWeight: '600' },
         confirmMessage: { color: colors.textMuted },
@@ -985,10 +985,7 @@ const useStyles = (colors: ThemeColors) =>
           lineHeight: 22,
         },
         viewerTable: {
-          backgroundColor: colors.surface,
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          ...glassPanel(colors),
           overflow: 'hidden',
         },
         viewerTableHeader: {

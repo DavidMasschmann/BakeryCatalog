@@ -20,6 +20,8 @@ export type ThemeColors = {
   chipText: string;
   glassSurface: string;
   glassHighlight: string;
+  glassSheen: string;
+  glassShadow: string;
   glassWash: string;
   /** Backing plate for the maroon monogram, which is too dark on a dark header. */
   logoBackground: string;
@@ -50,9 +52,11 @@ export const palettes: Record<ColorScheme, ThemeColors> = {
     onDestructive: '#ffffff',
     chipBackground: '#f6e4e7',
     chipText: '#773141',
-    glassSurface: 'rgba(255, 252, 246, 0.74)',
-    glassHighlight: 'rgba(255, 255, 255, 0.8)',
-    glassWash: 'rgba(119, 49, 65, 0.13)',
+    glassSurface: 'rgba(255, 252, 246, 0.62)',
+    glassHighlight: 'rgba(255, 255, 255, 0.94)',
+    glassSheen: 'rgba(255, 255, 255, 0.38)',
+    glassShadow: 'rgba(85, 45, 42, 0.10)',
+    glassWash: 'rgba(133, 49, 69, 0.22)',
     logoBackground: '#fffcf6',
     shadow: '#000000',
     scrim: 'rgba(0, 0, 0, 0.48)',
@@ -76,9 +80,11 @@ export const palettes: Record<ColorScheme, ThemeColors> = {
     onDestructive: '#ffffff',
     chipBackground: darkAccent,
     chipText: '#ffffff',
-    glassSurface: 'rgba(43, 36, 33, 0.66)',
-    glassHighlight: 'rgba(255, 240, 228, 0.1)',
-    glassWash: 'rgba(181, 47, 75, 0.19)',
+    glassSurface: 'rgba(43, 36, 33, 0.54)',
+    glassHighlight: 'rgba(255, 229, 222, 0.24)',
+    glassSheen: 'rgba(255, 229, 222, 0.09)',
+    glassShadow: 'rgba(0, 0, 0, 0.25)',
+    glassWash: 'rgba(181, 47, 75, 0.32)',
     logoBackground: '#f2e9dd',
     shadow: '#000000',
     scrim: 'rgba(0, 0, 0, 0.64)',
