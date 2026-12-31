@@ -4,6 +4,8 @@ export type PhotoRef = {
   /** Drive file id inside appDataFolder. Ids are immutable per upload. */
   fileId: string;
   mimeType: string;
+  /** Present only in the read-only published catalog, never persisted to Drive. */
+  publicUri?: string;
 };
 
 export type Filling = {
@@ -20,6 +22,10 @@ export type Product = {
   priceCents: number;
   /** Optional catalog category used by the home filter buttons. */
   category?: Category | null;
+  minimumQuantity?: number | null;
+  /** A whole, approximately weighted product sold per kg (e.g. Torta Fria). */
+  estimatedWeightGrams?: number;
+  sortOrder?: number;
   /** Filling options, each with its own price. */
   fillings: Filling[];
   /** Ordered gallery photos; the first one is the catalog card image. */
@@ -43,7 +49,11 @@ export function emptyDocument(): DbDocument {
 export function normalizeDocument(products: Product[]): DbDocument {
   return {
     version: 3,
-    products: [...products].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    products: products.map(({ minimumQuantity, sortOrder, ...product }) => ({
+      ...product,
+      ...(minimumQuantity != null ? { minimumQuantity } : {}),
+      ...(sortOrder !== undefined ? { sortOrder } : {}),
+    })).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   };
 }
 
@@ -76,6 +86,13 @@ export function parseDocument(raw: unknown): DbDocument {
       description: typeof value.description === 'string' ? value.description : '',
       priceCents,
       category: parseCategory(value.category),
+      ...(Number.isSafeInteger(value.minimumQuantity) && (value.minimumQuantity as number) > 0
+        ? { minimumQuantity: value.minimumQuantity as number } : {}),
+      ...(value.category === 'bolos' && Number.isSafeInteger(value.estimatedWeightGrams) &&
+          (value.estimatedWeightGrams as number) > 0
+        ? { estimatedWeightGrams: value.estimatedWeightGrams as number } : {}),
+      ...(Number.isSafeInteger(value.sortOrder) && (value.sortOrder as number) >= 0
+        ? { sortOrder: value.sortOrder as number } : {}),
       fillings: parseFillings(value.fillings, priceCents),
       photos: parsePhotos(value.photos, value.photo),
       createdAt: typeof value.createdAt === 'number' ? value.createdAt : 0,
@@ -153,7 +170,9 @@ function parsePhoto(raw: unknown): PhotoRef | null {
 }
 
 export function visibleProducts(doc: DbDocument): Product[] {
-  return doc.products.filter((product) => !product.deleted);
+  return doc.products.filter((product) => !product.deleted).sort((a, b) =>
+    (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export function documentsEqual(a: DbDocument, b: DbDocument): boolean {

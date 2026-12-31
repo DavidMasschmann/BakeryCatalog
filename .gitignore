@@ -6,6 +6,8 @@ node_modules/
 # Expo
 .expo/
 dist/
+public/published/
+.wrangler/
 web-build/
 expo-env.d.ts
 

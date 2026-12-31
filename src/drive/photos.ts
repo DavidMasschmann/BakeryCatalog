@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import type { PhotoRef } from '../data/types';
+import { newId } from '../data/id';
 import { DRIVE_API, UPLOAD_API, createAppDataFile, deleteFile } from './client';
 import { PHOTO_FILE_PREFIX } from './config';
 
@@ -7,6 +8,16 @@ const mediaUrl = (fileId: string) => `${DRIVE_API}/files/${fileId}?alt=media`;
 
 /** Web has no filesystem, so downloaded photos become object URLs. */
 const webObjectUrls = new Map<string, string>();
+
+export async function downloadPhoto(token: string, photo: PhotoRef): Promise<Blob> {
+  const response = await fetch(mediaUrl(encodeURIComponent(photo.fileId)), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error(`Photo download failed (${response.status})`);
+  }
+  return response.blob();
+}
 
 function extensionFor(mimeType: string): string {
   if (mimeType.includes('png')) return 'png';
@@ -22,10 +33,12 @@ function extensionFor(mimeType: string): string {
  */
 export async function uploadPhoto(
   token: string,
+  productId: string,
   uri: string,
   mimeType: string,
 ): Promise<PhotoRef> {
-  const name = `${PHOTO_FILE_PREFIX}${Date.now()}.${extensionFor(mimeType)}`;
+  const owner = productId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const name = `${PHOTO_FILE_PREFIX}${owner}-${newId()}.${extensionFor(mimeType)}`;
   const fileId = await createAppDataFile(token, name, mimeType);
 
   try {
@@ -82,14 +95,7 @@ export async function resolvePhotoUri(token: string, photo: PhotoRef): Promise<s
     const cached = webObjectUrls.get(photo.fileId);
     if (cached) return cached;
 
-    const response = await fetch(mediaUrl(photo.fileId), {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) {
-      throw new Error(`Photo download failed (${response.status})`);
-    }
-
-    const objectUrl = URL.createObjectURL(await response.blob());
+    const objectUrl = URL.createObjectURL(await downloadPhoto(token, photo));
     webObjectUrls.set(photo.fileId, objectUrl);
     return objectUrl;
   }

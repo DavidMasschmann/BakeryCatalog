@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Animated,
   Easing,
@@ -53,6 +53,7 @@ export function PhotoGallery({
   const styles = useStyles(colors);
   const { height, width: windowWidth } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
+  const viewport = useRef<ComponentRef<typeof View>>(null);
 
   // The gallery sits inside the form's 20px horizontal padding. The fallback
   // keeps the track visible on the first frame; the effect below reads the
@@ -60,22 +61,24 @@ export function PhotoGallery({
   const width = measuredWidth || Math.max(0, windowWidth - GALLERY_INSET * 2);
 
   const galleryHeight = Math.max(160, Math.round((height * 0.4) / 4) * 4);
-  const slideWidth =
-    width > 0 ? Math.max(120, Math.min(680, Math.round((width * 0.9) / 4) * 4)) : 0;
+  const slideWidth = photos.length <= 1 ? width : Math.round((width * 0.9) / 4) * 4;
   const step = slideWidth + GAP;
 
   const [translateX] = useState(() => new Animated.Value(0));
   const positioned = useRef(false);
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const frame = requestAnimationFrame(() => {
-      const node = document.querySelector('[data-testid="photo-gallery"]');
-      const next = node instanceof HTMLElement ? node.clientWidth : 0;
+    if (Platform.OS !== 'web' || !viewport.current) return;
+    const node = viewport.current as unknown as HTMLElement;
+    function measure() {
+      const next = node.clientWidth;
       if (next > 0) setMeasuredWidth(next);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [photos.length, windowWidth]);
+    }
+    const frame = requestAnimationFrame(measure);
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
+  }, [windowWidth]);
 
   useEffect(() => {
     if (!width || !slideWidth) return;
@@ -158,11 +161,12 @@ export function PhotoGallery({
   return (
     <View style={styles.container}>
       <View
+        ref={viewport}
         testID="photo-gallery"
         {...panResponder.panHandlers}
         style={[styles.viewport, { height: galleryHeight }]}
         onLayout={(event) => {
-          // On web the testID measurement above is the reliable one; onLayout can
+          // On web the DOM measurement above is the reliable one; onLayout can
           // fire before the vertical scrollbar appears and report a wider box.
           if (Platform.OS === 'web') return;
           const next = event.nativeEvent.layout.width;

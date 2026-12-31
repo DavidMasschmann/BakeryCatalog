@@ -30,11 +30,14 @@ Use `npx expo install <pkg>` for new packages, never `npm install <pkg>` — onl
 
 ## Layout
 
-- `src/app/` — routes. `index.tsx` is the catalog (list, or a FlashList
+- `src/app/` — routes. `index.tsx` is the private catalog (list, or a FlashList
   masonry grid, plus search, add FAB and header sync status),
   `product/[id].tsx` is the create/edit form (`id === 'new'` means create),
   `settings.tsx` handles Drive auth and appearance, `redirect.tsx` is the web
-  OAuth landing page (no header). Non-route code must stay outside this directory.
+  OAuth landing page (no header). `catalog/` is the public read-only catalog,
+  including its product and quote routes. `quote.tsx` is the staff quote
+  route. Shared screens live in `src/components/CatalogScreen.tsx` and
+  `src/screens/`. Non-route code must stay outside the routes directory.
 - `src/components/ProductPhoto.tsx` — async photo resolver + placeholder.
 - `src/components/PhotoGallery.tsx` — centred, non-scrolling photo gallery used
   by the product screen (both viewer and admin); click a neighbour or use the web
@@ -82,6 +85,21 @@ Use `npx expo install <pkg>` for new packages, never `npm install <pkg>` — onl
   single `photo` field and string-only fillings (which inherit the base price).
 - Deletes are **tombstones** (`deleted: true`), never removals: dropping the
   record lets a stale peer resurrect it.
+- Quotes use integer grams for cakes and integer pieces for goods priced per
+  hundred. Sweet cakes weigh 1.5–5 kg in 100 g steps and use the highest
+  selected filling price. Piece orders use multiples of five and combine
+  fillings when checking a product minimum. A product under Bolos with
+  `estimatedWeightGrams` is sold whole at an approximate per-kg price, with
+  no customer weight control and a single filling per item. Legacy Torta Fria
+  products use an approximate weight of 1.5 kg. Keep this metadata through editing, sync and
+  export/import. The quote draft is stored locally, independently of Drive.
+  A quote line with amount zero is an explicitly deferred quantity; keep it
+  in draft storage, allow quantity suggestions to fill it, and disallow sharing
+  until the quantity is valid.
+- Public catalog publication uses `npm run publish:catalog -- <zip>` before
+  web export. The generated `public/published/` snapshot contains validated
+  public product data and versioned photo assets. Do not publish zero-price
+  products or fillings. Keep private Drive IDs and customer drafts out of it.
 
 ## Theming
 

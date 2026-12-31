@@ -31,3 +31,9 @@ export const CATEGORIES: CategoryOption[] = [
 export function parseCategory(raw: unknown): Category | null {
   return raw === 'bolos' || raw === 'doces' || raw === 'salgados' ? raw : null;
 }
+
+export function requiresMinimumQuantity(category?: Category | null): boolean {
+  return category === 'doces' || category === 'salgados';
+}
+
+export const DEFAULT_MINIMUM_QUANTITY = 50;

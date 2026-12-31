@@ -4,9 +4,11 @@ A digital product catalog for a bakery: register bakes with a base price,
 multiple photos, a description and priced filling options, then browse and search
 them. Runs on iOS, Android and the browser from one codebase.
 
-Everything is stored in a single JSON file in your Google Drive **app data
+The staff catalog is stored in a single JSON file in your Google Drive **app data
 folder** (hidden from your normal Drive, reachable only by this app), with each
-product photo stored as its own Drive file. No server, no account on our side.
+product photo stored as its own Drive file. Customer catalogs use a manually
+published snapshot, and quote drafts stay on the device. No server, no account
+on our side.
 
 ## Features
 
@@ -22,6 +24,8 @@ product photo stored as its own Drive file. No server, no account on our side.
 - Works offline; syncs with Drive automatically and on demand from the header
   status icon
 - Prices stored as integer cents, so no rounding drift
+- Event quotes with optional portion suggestions, an appetite slider, product
+  and filling selection, calculated totals, and WhatsApp sharing
 - Dual role access mode: standard viewer by default (read-only browsing/search
   without edit privileges) and an admin panel option in Settings for managing
   products, photos, prices, and flavors.
@@ -88,6 +92,56 @@ unknown paths (Vercel: rewrite `/(.*)` to `/index.html`; Netlify:
 sign-in still finishes because the popup closes on URL match, but the page
 flashes.
 
+## Exporting catalog data
+
+On the web app, open **Configurações**, choose **Painel do administrador**, and
+select **Exportar catálogo (.zip)** under **Catálogo**. Connect Google Drive
+first if any products have photos. The export uses the catalog loaded on that
+device, so sync first if you want to include changes made on another device.
+
+The ZIP contains `catalog.json` and the referenced files under `photos/`.
+The JSON has schema version 1, the currency, and visible products with prices
+in integer minor units. Each photo has a relative `path` and `mimeType`.
+The export contains data and images only.
+
+To restore one of these ZIP files, choose **Importar catálogo (.zip)** in the
+same admin settings, review the product/photo counts and confirm. Matching
+product IDs are updated, and products absent from the archive are kept. Import
+with photos requires an active Drive connection so the images can be uploaded
+before updating the local catalog. The catalog then syncs automatically.
+
+## Publishing the customer catalog
+
+The customer-facing catalog is at `/catalog` on the web deployment. Its
+product and quote pages use a published snapshot without a Google account.
+The existing root catalog remains the private staff catalog.
+
+1. In the admin catalog, set **Peso estimado por unidade (g)** to `1500` for
+   Torta Fria. Leave that field blank for cakes whose weight customers choose.
+2. Check all product and filling prices, sync with Drive, and export the ZIP
+   from Settings.
+3. From the project directory, prepare the snapshot and build:
+
+   ```bash
+   npm run publish:catalog -- "path/to/catalog.zip"
+   npx expo export --platform web
+   ```
+
+4. Deploy the resulting `dist/` with the existing static hosting workflow.
+   Share `https://<your-domain>/catalog` with customers.
+
+The publishing command validates the archive and rejects zero-priced products
+or fillings. It writes a manifest and versioned photo files under the ignored
+`public/published/` directory, so the catalog and photos stay outside source
+control. Repeat these steps after a catalog update. Keep old snapshots while
+they may be in use by clients.
+
+Quotes stay on the device. When the user reopens a draft, the quote tool
+uses current catalog prices and requires review of differences before opening
+WhatsApp. For native builds that need to open the public viewer, configure
+`EXPO_PUBLIC_CATALOG_URL` with the deployed `https://<your-domain>/published`
+endpoint.
+
 ## Configuration
 
 - **Currency**: `CURRENCY` in `src/drive/config.ts` (defaults to `BRL`).
@@ -122,6 +176,7 @@ flashes.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npx eslint .` | Lint |
 | `npm test` | Jest unit tests (merge, catalog, money) |
+| `npm run publish:catalog -- <zip>` | Prepare a customer catalog snapshot for the next web deployment |
 | `npx expo export --platform web` | Production web build into `dist/` |
 
 Agent-oriented notes live in `AGENTS.md`.

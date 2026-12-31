@@ -4,11 +4,12 @@ import {
   applyProductEdit,
   cleanFillings,
   createProduct,
+  moveProduct,
   tombstone,
   validateProductFields,
   validateProductInput,
 } from './catalog';
-import { Product } from './types';
+import { Product, normalizeDocument, parseDocument, visibleProducts } from './types';
 
 const input = (overrides: Partial<ProductInput> = {}): ProductInput => ({
   name: '  Croissant  ',
@@ -142,6 +143,33 @@ describe('applyProductEdit', () => {
     expect(edited.createdAt).toBe(100);
     expect(edited.updatedAt).toBe(9_000);
     expect(edited.name).toBe('Almond croissant');
+  });
+});
+
+describe('minimum quantities and display order', () => {
+  it('defaults to 50 units and preserves a custom minimum when editing', () => {
+    const created = createProduct(input({ category: 'doces' }), 'p2', 100);
+    expect(created.minimumQuantity).toBe(50);
+    const edited = applyProductEdit(created, input({ category: 'doces', minimumQuantity: 75 }), 200);
+    expect(edited.minimumQuantity).toBe(75);
+    expect(applyProductEdit(edited, input({ category: 'bolos' }), 300).minimumQuantity).toBeUndefined();
+    expect(validateProductInput(input({ category: 'doces', minimumQuantity: 0 }))).toMatch(/quantidade/i);
+  });
+
+  it('orders visible products without altering tombstones or the canonical ID order', () => {
+    const a = product({ id: 'a' });
+    const b = product({ id: 'b' });
+    const deleted = product({ id: 'old', deleted: true });
+    const next = moveProduct(normalizeDocument([a, b, deleted]), 'b', 0, 200);
+    expect(next.products.map((item) => item.id)).toEqual(['a', 'b', 'old']);
+    expect(visibleProducts(parseDocument(JSON.stringify(next))).map((item) => item.id)).toEqual(['b', 'a']);
+    expect(next.products[2]).toEqual(deleted);
+    expect(next.products[0].updatedAt).toBe(200);
+  });
+
+  it('moves a product across several positions without swapping intervening products', () => {
+    const doc = normalizeDocument(['a', 'b', 'c', 'd'].map((id) => product({ id })));
+    expect(visibleProducts(moveProduct(doc, 'a', 3, 200)).map((item) => item.id)).toEqual(['b', 'c', 'd', 'a']);
   });
 });
 

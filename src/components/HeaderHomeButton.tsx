@@ -1,7 +1,8 @@
 import { usePathname, useRouter } from 'expo-router';
-import { Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import icon from '../../assets/icon.png';
 import { useTheme } from '../theme/ThemeContext';
+import { navigateWithQuoteTransition, QUOTE_DESKTOP_WIDTH } from '../navigation/quoteTransition';
 
 /**
  * Shop monogram on the far left of every header. Tapping it returns to the
@@ -11,19 +12,28 @@ import { useTheme } from '../theme/ThemeContext';
  * The monogram is maroon with a transparent background, which nearly vanishes on
  * the dark palette, so it gets a light backing plate.
  */
-export function HeaderHomeButton() {
+export function HeaderHomeButton({ routeName }: { routeName?: string }) {
   const router = useRouter();
   const pathname = usePathname();
+  const name = routeName ?? (pathname === '/' ? 'index' : pathname === '/catalog' ? 'catalog/index' : pathname.slice(1));
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const isQuote = name === 'quote' || name === 'catalog/quote';
+  const closeQuote = width < QUOTE_DESKTOP_WIDTH && isQuote;
 
-  const isHome = pathname === '/';
+  const home = name.startsWith('catalog/') ? '/catalog' : '/';
+  const isHome = name === 'index' || name === 'catalog/index';
   // Always show the back affordance off-home; `canGoBack()` during render can be
   // stale on web, so it is only consulted when the button is pressed.
   const showBack = !isHome;
 
   function goBack() {
-    if (router.canGoBack()) router.back();
-    else router.navigate('/');
+    const navigate = () => {
+      if (router.canGoBack()) router.back();
+      else router.navigate(home);
+    };
+    if (isQuote) navigateWithQuoteTransition('close', navigate);
+    else navigate();
   }
 
   return (
@@ -31,12 +41,13 @@ export function HeaderHomeButton() {
       {showBack ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Voltar"
+          accessibilityLabel={closeQuote ? 'Fechar orçamento' : 'Voltar'}
           hitSlop={12}
           onPress={goBack}
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.backButton, closeQuote && styles.closeButton,
+            closeQuote && { backgroundColor: colors.surfaceAlt, borderColor: colors.border }, pressed && styles.pressed]}
         >
-          <View style={[styles.chevron, { borderColor: colors.text }]} />
+          <View style={[styles.chevron, closeQuote && styles.downChevron, { borderColor: colors.text }]} />
         </Pressable>
       ) : null}
 
@@ -45,7 +56,7 @@ export function HeaderHomeButton() {
         accessibilityLabel="Início do catálogo"
         hitSlop={8}
         disabled={isHome}
-        onPress={() => router.navigate('/')}
+        onPress={() => isQuote ? navigateWithQuoteTransition('close', () => router.navigate(home)) : router.navigate(home)}
         style={({ pressed }) => [
           styles.logoButton,
           { backgroundColor: colors.logoBackground },
@@ -69,6 +80,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? { marginLeft: 8 } : null),
   },
   backButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  closeButton: { borderRadius: 16, borderWidth: 1 },
   // A rotated square with two borders draws a crisp chevron without an icon font.
   chevron: {
     width: 8,
@@ -78,6 +90,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '45deg' }],
     marginLeft: 4,
   },
+  downChevron: { transform: [{ rotate: '-45deg' }], marginLeft: 0, marginBottom: 4 },
   logoButton: {
     width: 32,
     height: 32,

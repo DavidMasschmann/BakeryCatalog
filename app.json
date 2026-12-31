@@ -23,7 +23,9 @@
     },
     "web": {
       "bundler": "metro",
-      "favicon": "./assets/favicon.png"
+      "name": "Catálogo Jocelino's",
+      "lang": "pt-BR",
+      "favicon": "./assets/icon.png"
     },
     "plugins": [
       "expo-router",

@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DB_FILE_NAME } from '../drive/config';
 import { findDatabaseFile } from '../drive/client';
 import { describeDriveError } from '../drive/errors';
+import { downloadCatalog, saveCatalogDownload, type CatalogDownload } from '../export/downloadCatalog';
+import { pickCatalogArchive, readCatalogArchive, type ImportedCatalog } from '../export/importCatalog';
 import { useAuth } from '../state/AuthContext';
 import { useCatalog } from '../state/CatalogContext';
 import { useRole, type UserRole } from '../state/RoleContext';
@@ -30,13 +33,68 @@ const ROLE_OPTIONS: { value: UserRole; label: string; description: string }[] = 
 
 export default function SettingsScreen() {
   const { configured, accessToken, email, error, ready, redirectUri, signIn, signOut } = useAuth();
-  const { products, message, syncing, sync } = useCatalog();
-  const { role, setRole } = useRole();
+  const { products, loading, message, syncing, sync, importCatalog } = useCatalog();
+  const { role, isAdmin, setRole } = useRole();
   const { colors, mode, setMode } = useTheme();
   const styles = useStyles(colors);
 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [exportState, setExportState] = useState<{ status: 'working' | 'done' | 'error'; text: string } | null>(null);
+  const [preparedDownload, setPreparedDownload] = useState<CatalogDownload | null>(null);
+  const exporting = exportState?.status === 'working';
+  const [importState, setImportState] = useState<{ status: 'working' | 'done' | 'error'; text: string } | null>(null);
+  const [pendingImport, setPendingImport] = useState<ImportedCatalog | null>(null);
+  const importing = importState?.status === 'working';
+
+  async function chooseImport() {
+    setPendingImport(null);
+    setImportState({ status: 'working', text: 'Abrindo arquivo ZIP…' });
+    try {
+      const file = await pickCatalogArchive();
+      if (file) setPendingImport(readCatalogArchive(new Uint8Array(await file.arrayBuffer())));
+      setImportState(null);
+    } catch (cause) {
+      setImportState({ status: 'error', text: cause instanceof Error ? cause.message : 'Não foi possível abrir o ZIP.' });
+    }
+  }
+
+  async function applyImport() {
+    if (!pendingImport) return;
+    setImportState({ status: 'working', text: 'Importando catálogo…' });
+    try {
+      await importCatalog(pendingImport, (done, total) => {
+        if (total) setImportState({ status: 'working', text: `Importando fotos (${done}/${total})…` });
+      });
+      setImportState({ status: 'done', text: 'Catálogo importado com sucesso.' });
+      setPendingImport(null);
+    } catch (cause) {
+      setImportState({ status: 'error', text: cause instanceof Error ? cause.message : 'Não foi possível importar o catálogo.' });
+    }
+  }
+
+  useEffect(() => {
+    if (preparedDownload) return () => URL.revokeObjectURL(preparedDownload.url);
+  }, [preparedDownload]);
+
+  async function exportCatalog() {
+    setPreparedDownload(null);
+    setExportState({ status: 'working', text: 'Preparando exportação…' });
+    try {
+      const saved = await downloadCatalog(products, accessToken, (completed, total) => {
+        if (total > 0) {
+          setExportState({ status: 'working', text: `Preparando fotos (${completed}/${total})…` });
+        }
+      });
+      if (saved && saved !== 'saved') setPreparedDownload(saved);
+      setExportState(saved ? { status: 'done', text: 'Exportação ZIP pronta.' } : null);
+    } catch (cause) {
+      setExportState({
+        status: 'error',
+        text: cause instanceof Error ? cause.message : 'Não foi possível exportar o catálogo.',
+      });
+    }
+  }
 
   async function testConnection() {
     if (!accessToken) return;
@@ -71,7 +129,7 @@ export default function SettingsScreen() {
             <Text style={styles.step}>1. No Google Cloud Console, ative a Google Drive API.</Text>
             <Text style={styles.step}>2. Crie um cliente OAuth do tipo “Aplicativo da Web”.</Text>
             <Text style={styles.step}>3. Adicione este URI de redirecionamento autorizado:</Text>
-            <Text selectable style={styles.code}>
+            <Text selectable style={[styles.code, styles.redirectUri]}>
               {redirectUri}
             </Text>
             <Text style={styles.step}>
@@ -106,7 +164,7 @@ export default function SettingsScreen() {
             </View>
 
             {testResult ? (
-              <Text style={[styles.result, { color: testResult.ok ? colors.primary : colors.danger }]}>
+              <Text style={[styles.result, { color: testResult.ok ? colors.primaryText : colors.dangerText }]}>
                 {testResult.text}
               </Text>
             ) : null}
@@ -125,7 +183,7 @@ export default function SettingsScreen() {
               <Text style={styles.primaryLabel}>Conectar Google Drive</Text>
             </Pressable>
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Text style={styles.hint}>URI de redirecionamento: {redirectUri}</Text>
+            <Text style={[styles.hint, styles.redirectUri]}>URI de redirecionamento: {redirectUri}</Text>
           </>
         )}
       </View>
@@ -138,11 +196,77 @@ export default function SettingsScreen() {
         <Text style={styles.hint}>{message}</Text>
         <Pressable
           onPress={sync}
-          disabled={syncing}
-          style={[styles.button, styles.primary, syncing && styles.disabled]}
+          disabled={syncing || importing}
+          style={[styles.button, styles.primary, (syncing || importing) && styles.disabled]}
         >
           <Text style={styles.primaryLabel}>{syncing ? 'Sincronizando...' : 'Sincronizar agora'}</Text>
         </Pressable>
+        {isAdmin && Platform.OS === 'web' && (
+          <>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/catalog')}
+              style={[styles.button, styles.secondary]}>
+              <Text style={styles.secondaryLabel}>Abrir catálogo público</Text>
+            </Pressable>
+            <Text style={styles.hint}>Compartilhe o endereço /catalog depois de publicar uma versão do catálogo.</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void exportCatalog()}
+              disabled={loading || syncing || exporting || importing}
+              style={[styles.button, styles.secondary, (loading || syncing || exporting || importing) && styles.disabled]}
+            >
+              <Text style={styles.secondaryLabel}>Exportar catálogo (.zip)</Text>
+            </Pressable>
+            {exportState && (
+              <Text accessibilityLiveRegion="polite" style={exportState.status === 'error' ? styles.error : styles.hint}>
+                {exportState.text}
+              </Text>
+            )}
+            {preparedDownload && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => saveCatalogDownload(preparedDownload)}
+                style={[styles.button, styles.primary]}
+              >
+                <Text style={styles.primaryLabel}>Baixar ZIP</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void chooseImport()}
+              disabled={loading || syncing || exporting || importing}
+              style={[styles.button, styles.secondary, (loading || syncing || exporting || importing) && styles.disabled]}
+            >
+              <Text style={styles.secondaryLabel}>Importar catálogo (.zip)</Text>
+            </Pressable>
+            {pendingImport && (
+              <View style={styles.importPreview}>
+                <Text style={styles.body}>
+                  {pendingImport.catalog.products.length} produtos e {pendingImport.photos.size} arquivos de foto no ZIP.
+                </Text>
+                <Text style={styles.hint}>
+                  Produtos com o mesmo ID serão atualizados. Os demais produtos serão mantidos.
+                </Text>
+                {pendingImport.photos.size > 0 && !accessToken && (
+                  <Text style={styles.error}>Conecte o Google Drive para importar as fotos.</Text>
+                )}
+                <Pressable accessibilityRole="button" onPress={() => void applyImport()}
+                  disabled={importing || syncing || (pendingImport.photos.size > 0 && !accessToken)}
+                  style={[styles.button, styles.primary, (importing || syncing || (pendingImport.photos.size > 0 && !accessToken)) && styles.disabled]}>
+                  <Text style={styles.primaryLabel}>Confirmar importação</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={importing} onPress={() => { setPendingImport(null); setImportState(null); }}
+                  style={[styles.button, styles.secondary, importing && styles.disabled]}>
+                  <Text style={styles.secondaryLabel}>Cancelar</Text>
+                </Pressable>
+              </View>
+            )}
+            {importState && (
+              <Text accessibilityLiveRegion="polite" style={importState.status === 'error' ? styles.error : styles.hint}>
+                {importState.text}
+              </Text>
+            )}
+          </>
+        )}
       </View>
 
       <View style={styles.card}>
@@ -161,15 +285,15 @@ export default function SettingsScreen() {
                 onPress={() => setRole(option.value)}
                 style={[styles.roleCard, selected && styles.roleCardActive]}
               >
-                <View style={styles.roleHeader}>
+                <View style={[styles.radioOuter, selected && styles.radioOuterActive]}>
+                  {selected ? <View style={styles.radioInner} /> : null}
+                </View>
+                <View style={styles.roleCopy}>
                   <Text style={[styles.roleTitle, selected && styles.roleTitleActive]}>
                     {option.label}
                   </Text>
-                  <View style={[styles.radioOuter, selected && styles.radioOuterActive]}>
-                    {selected ? <View style={styles.radioInner} /> : null}
-                  </View>
+                  <Text style={styles.roleDescription}>{option.description}</Text>
                 </View>
-                <Text style={styles.roleDescription}>{option.description}</Text>
               </Pressable>
             );
           })}
@@ -204,7 +328,7 @@ const useStyles = (colors: ThemeColors) =>
     () =>
       StyleSheet.create({
         screen: { flex: 1, backgroundColor: colors.background },
-        content: { padding: 16, gap: 12 },
+        content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 16, gap: 12 },
         card: {
           backgroundColor: colors.surface,
           borderRadius: 12,
@@ -214,8 +338,13 @@ const useStyles = (colors: ThemeColors) =>
           gap: 12,
         },
         cardTitle: { fontSize: 17, fontWeight: '600', color: colors.text },
+        importPreview: { gap: 8, padding: 12, borderRadius: 8, backgroundColor: colors.surfaceAlt },
         body: { color: colors.text, lineHeight: 20 },
         hint: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
+        redirectUri: {
+          minWidth: 0,
+          ...(Platform.OS === 'web' ? { wordBreak: 'break-all' } : {}),
+        },
         step: { color: colors.text, lineHeight: 20, fontSize: 13 },
         code: {
           color: colors.chipText,
@@ -225,16 +354,16 @@ const useStyles = (colors: ThemeColors) =>
           paddingVertical: 8,
           fontSize: 12,
         },
-        error: { color: colors.danger, lineHeight: 18 },
+        error: { color: colors.dangerText, lineHeight: 18 },
         result: { lineHeight: 18, fontSize: 13 },
-        buttonRow: { flexDirection: 'row', gap: 8 },
+        buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
         button: { borderRadius: 8, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center' },
-        primary: { backgroundColor: colors.primary },
+        primary: { backgroundColor: colors.primaryFill },
         primaryLabel: { color: colors.onPrimary, fontWeight: '600' },
         secondary: { backgroundColor: colors.surfaceAlt, flex: 1 },
-        secondaryLabel: { color: colors.primary, fontWeight: '600' },
+        secondaryLabel: { color: colors.primaryText, fontWeight: '600' },
         danger: { backgroundColor: colors.surfaceAlt },
-        dangerLabel: { color: colors.danger, fontWeight: '600' },
+        dangerLabel: { color: colors.dangerText, fontWeight: '600' },
         disabled: { opacity: 0.5 },
         segment: {
           flexDirection: 'row',
@@ -249,29 +378,27 @@ const useStyles = (colors: ThemeColors) =>
         segmentLabelActive: { color: colors.text, fontWeight: '600' },
         roleOptions: { gap: 8 },
         roleCard: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
           padding: 12,
           borderRadius: 8,
           borderWidth: 1,
           borderColor: colors.border,
           backgroundColor: colors.surfaceAlt,
-          gap: 4,
         },
         roleCardActive: {
           borderColor: colors.primary,
           backgroundColor: colors.surface,
         },
-        roleHeader: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        },
+        roleCopy: { flex: 1, gap: 4 },
         roleTitle: {
           fontSize: 14,
           fontWeight: '600',
           color: colors.text,
         },
         roleTitleActive: {
-          color: colors.primary,
+          color: colors.primaryText,
         },
         roleDescription: {
           fontSize: 12,
@@ -279,9 +406,10 @@ const useStyles = (colors: ThemeColors) =>
           lineHeight: 16,
         },
         radioOuter: {
-          width: 18,
-          height: 18,
-          borderRadius: 9,
+          width: 20,
+          height: 20,
+          flexShrink: 0,
+          borderRadius: 12,
           borderWidth: 2,
           borderColor: colors.border,
           alignItems: 'center',

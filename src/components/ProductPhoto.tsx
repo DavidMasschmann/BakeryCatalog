@@ -30,7 +30,7 @@ export function ProductPhoto({ photo, style, resizeMode = 'cover' }: Props) {
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!photo || !accessToken) return;
+    if (!photo || photo.publicUri || !accessToken) return;
 
     let cancelled = false;
     void resolvePhotoUri(accessToken, photo)
@@ -46,7 +46,7 @@ export function ProductPhoto({ photo, style, resizeMode = 'cover' }: Props) {
     };
   }, [photo, accessToken]);
 
-  const src = photo && loaded?.fileId === photo.fileId ? loaded.uri : null;
+  const src = photo?.publicUri ?? (photo && loaded?.fileId === photo.fileId ? loaded.uri : null);
 
   if (src) {
     return <Image source={{ uri: src }} resizeMode={resizeMode} style={[styles.photo, style]} />;

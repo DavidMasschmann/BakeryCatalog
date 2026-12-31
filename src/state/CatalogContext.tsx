@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ProductInput, applyProductEdit, createProduct, tombstone, validateProductInput } from '../data/catalog';
+import { ProductInput, applyProductEdit, createProduct, moveProduct, tombstone, validateProductInput } from '../data/catalog';
 import { newId } from '../data/id';
 import { loadLocalDocument, saveLocalDocument } from '../data/repository';
 import { syncDocument, type SyncOutcome } from '../data/sync';
@@ -22,6 +22,7 @@ import {
 } from '../data/types';
 import { deletePhoto, uploadPhoto } from '../drive/photos';
 import { describeDriveError } from '../drive/errors';
+import type { ImportedCatalog } from '../export/importCatalog';
 import { useAuth } from './AuthContext';
 
 export type PendingPhoto = {
@@ -31,7 +32,7 @@ export type PendingPhoto = {
 
 export type ProductDraft = ProductInput & {
   /** Local images that still need to be uploaded to Drive on save. */
-  pendingPhotos?: PendingPhoto[] | null;
+  photoSequence?: (PhotoRef | PendingPhoto)[];
 };
 
 /** Coarse status for the header indicator; `message` carries the detail. */
@@ -46,6 +47,8 @@ type CatalogContextValue = {
   getProduct: (id: string) => Product | undefined;
   saveProduct: (draft: ProductDraft, productId?: string) => Promise<void>;
   removeProduct: (productId: string) => Promise<void>;
+  reorderProduct: (productId: string, to: number) => Promise<void>;
+  importCatalog: (archive: ImportedCatalog, onProgress?: (done: number, total: number) => void) => Promise<void>;
   sync: () => Promise<void>;
 };
 
@@ -105,12 +108,12 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           setMessage('Conecte o Google Drive em Configurações primeiro');
           setSyncState('error');
         }
-        return;
+        return false;
       }
 
       if (syncingRef.current) {
         queuedRef.current = true;
-        return;
+        return false;
       }
 
       syncingRef.current = true;
@@ -121,15 +124,23 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       try {
         do {
           queuedRef.current = false;
-          const outcome = await syncDocument(token, docRef.current);
+          const snapshot = docRef.current;
+          const outcome = await syncDocument(token, snapshot);
+          if (docRef.current !== snapshot) {
+            // A local save or deletion landed while Drive was syncing.
+            queuedRef.current = true;
+            continue;
+          }
           await persist(outcome.doc);
           setMessage(SYNC_MESSAGES[outcome.status]);
         } while (queuedRef.current);
         setSyncState('synced');
+        return true;
       } catch (error) {
         queuedRef.current = false;
         setMessage(describeDriveError(error));
         setSyncState('error');
+        return false;
       } finally {
         syncingRef.current = false;
         setSyncing(false);
@@ -151,13 +162,15 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   const saveProduct = useCallback(
     async (draft: ProductDraft, productId?: string) => {
-      const now = Date.now();
-      const pendingPhotos = draft.pendingPhotos ?? [];
+      const sequence = draft.photoSequence ?? draft.photos;
+      const id = productId ?? newId();
       const input: ProductInput = {
         name: draft.name,
         description: draft.description,
         priceCents: draft.priceCents,
         category: draft.category ?? null,
+        minimumQuantity: draft.minimumQuantity,
+        estimatedWeightGrams: draft.estimatedWeightGrams,
         fillings: draft.fillings,
         photos: draft.photos,
       };
@@ -166,14 +179,21 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       const problem = validateProductInput(input);
       if (problem) throw new Error(problem);
 
-      if (pendingPhotos.length > 0 && !accessToken) {
+      if (sequence.some((photo) => 'uri' in photo) && !accessToken) {
         throw new Error('Conecte o Google Drive em Configurações para anexar fotos.');
       }
 
       const uploaded: PhotoRef[] = [];
-      for (const pending of pendingPhotos) {
+      const ordered: PhotoRef[] = [];
+      for (const photo of sequence) {
+        if ('fileId' in photo) {
+          ordered.push(photo);
+          continue;
+        }
         try {
-          uploaded.push(await uploadPhoto(accessToken!, pending.uri, pending.mimeType));
+          const ref = await uploadPhoto(accessToken!, id, photo.uri, photo.mimeType);
+          uploaded.push(ref);
+          ordered.push(ref);
         } catch (cause) {
           if (accessToken) {
             await Promise.allSettled(uploaded.map((photo) => deletePhoto(accessToken, photo)));
@@ -184,16 +204,17 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
       const savedInput: ProductInput = {
         ...input,
-        photos: [...input.photos, ...uploaded],
+        photos: ordered,
       };
 
       const current = docRef.current;
       const existing = productId
         ? current.products.find((product) => product.id === productId)
         : undefined;
+      const now = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
       const saved = existing
         ? applyProductEdit(existing, savedInput, now)
-        : createProduct(savedInput, newId(), now);
+        : createProduct(savedInput, id, now);
 
       await persist(
         normalizeDocument([
@@ -214,6 +235,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     },
     [accessToken, persist, runSync],
   );
+
+  const reorderProduct = useCallback(async (productId: string, to: number) => {
+    const next = moveProduct(docRef.current, productId, to, Date.now());
+    if (next === docRef.current) return;
+    await persist(next);
+    void runSync({ announce: false });
+  }, [persist, runSync]);
 
   const removeProduct = useCallback(
     async (productId: string) => {
@@ -239,7 +267,67 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     [accessToken, persist, runSync],
   );
 
-  const sync = useCallback(() => runSync({ announce: true }), [runSync]);
+  const importCatalog = useCallback(
+    async (archive: ImportedCatalog, onProgress?: (done: number, total: number) => void) => {
+      const incoming = archive.catalog.products;
+      const total = incoming.reduce((count, product) => count + product.photos.length, 0);
+      if (total > 0 && !accessToken) {
+        throw new Error('Conecte o Google Drive para importar as fotos.');
+      }
+
+      const uploaded: PhotoRef[] = [];
+      const inputById = new Map<string, ProductInput>();
+      onProgress?.(0, total);
+      try {
+        for (const product of incoming) {
+          const photos: PhotoRef[] = [];
+          for (const photo of product.photos) {
+            const blob = archive.photos.get(photo.path);
+            if (!blob) throw new Error(`Foto ausente: ${photo.path}`);
+            const uri = URL.createObjectURL(blob);
+            try {
+              const ref = await uploadPhoto(accessToken!, product.id, uri, photo.mimeType);
+              uploaded.push(ref);
+              photos.push(ref);
+              onProgress?.(uploaded.length, total);
+            } finally {
+              URL.revokeObjectURL(uri);
+            }
+          }
+          inputById.set(product.id, { ...product, photos });
+        }
+      } catch (cause) {
+        if (accessToken) {
+          await Promise.allSettled(uploaded.map((photo) => deletePhoto(accessToken, photo)));
+        }
+        throw cause;
+      }
+
+      // Publish all imported products together. Keep products absent from the ZIP,
+      // and retain existing Drive photos until no remote catalog can depend on them.
+      const current = new Map(docRef.current.products.map((product) => [product.id, product]));
+      const replacedPhotos: PhotoRef[] = [];
+      for (const [id, input] of inputById) {
+        const existing = current.get(id);
+        if (existing) replacedPhotos.push(...existing.photos);
+        const now = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
+        const next = createProduct({ ...input, sortOrder: input.sortOrder ?? existing?.sortOrder }, id, now);
+        current.set(id, existing ? { ...next, createdAt: existing.createdAt } : next);
+      }
+      await persist(normalizeDocument([...current.values()]));
+      const synced = await runSync({ announce: false });
+      if (synced && accessToken) {
+        const kept = new Set(docRef.current.products.filter((product) => !product.deleted)
+          .flatMap((product) => product.photos.map((photo) => photo.fileId)));
+        const removed = new Map(replacedPhotos.filter((photo) => !kept.has(photo.fileId))
+          .map((photo) => [photo.fileId, photo]));
+        await Promise.allSettled([...removed.values()].map((photo) => deletePhoto(accessToken, photo)));
+      }
+    },
+    [accessToken, persist, runSync],
+  );
+
+  const sync = useCallback(async () => { await runSync({ announce: true }); }, [runSync]);
 
   const value = useMemo<CatalogContextValue>(
     () => ({
@@ -251,9 +339,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       getProduct: (id: string) => doc.products.find((product) => product.id === id && !product.deleted),
       saveProduct,
       removeProduct,
+      reorderProduct,
+      importCatalog,
       sync,
     }),
-    [doc, loading, message, syncing, syncState, saveProduct, removeProduct, sync],
+    [doc, loading, message, syncing, syncState, saveProduct, removeProduct, reorderProduct, importCatalog, sync],
   );
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;

@@ -17,6 +17,7 @@
     "expo-secure-store": "~58.0.2",
     "expo-status-bar": "~58.0.4",
     "expo-web-browser": "~58.0.6",
+    "fflate": "^0.8.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.0",
@@ -31,7 +32,8 @@
     "eslint-config-expo": "~58.0.4",
     "jest": "^30.5.2",
     "jest-expo": "~58.0.12",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "wrangler": "^4.175.0"
   },
   "scripts": {
     "start": "expo start",
@@ -41,7 +43,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "doctor": "npx expo-doctor"
+    "doctor": "npx expo-doctor",
+    "publish:catalog": "node scripts/publish-catalog.cjs"
   },
   "jest": {
     "preset": "jest-expo"
